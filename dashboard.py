@@ -1,18 +1,41 @@
+import os
 import time
 import random
 import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="Sensor Dashboard", layout="wide")
-st.title("Mechatronics Sensor Monitoring Dashboard")
 
-# sensor name: (min reading, max reading, safe limit, unit)
+# ---------- Sidebar: logo + adjustable limits ----------
+logo_path = os.path.join(os.path.dirname(__file__), "logo.png")
+if os.path.exists(logo_path):
+    st.sidebar.image(logo_path, use_container_width=True)
+
+st.sidebar.header("Alert Limits | حدود التحذير")
+
+# sensor name: (min reading, max reading, default limit, unit, slider min, slider max)
 SENSORS = {
-    "Motor Temperature": (60, 75, 90, "C"),
-    "Motor Speed": (1400, 1600, 1800, "RPM"),
-    "Voltage": (11.5, 12.5, 13.5, "V"),
-    "Vibration": (0.1, 0.6, 1.0, "g"),
+    "Motor Temperature": (60.0, 75.0, 90.0, "C", 40.0, 120.0),
+    "Motor Speed": (1400.0, 1600.0, 1800.0, "RPM", 1000.0, 2200.0),
+    "Voltage": (11.5, 12.5, 13.5, "V", 10.0, 16.0),
+    "Vibration": (0.1, 0.6, 1.0, "g", 0.0, 2.0),
 }
+
+# The sliders live in the sidebar. Their values are kept in session_state
+# so a change is picked up on the very next refresh.
+limits = {}
+for name, (low, high, default, unit, smin, smax) in SENSORS.items():
+    limits[name] = st.sidebar.slider(
+        f"{name} ({unit})",
+        min_value=smin,
+        max_value=smax,
+        value=default,
+        key=f"limit_{name}",
+    )
+
+# ---------- Title ----------
+st.title("Mechatronics Sensor Monitoring Dashboard")
+st.subheader("لوحة مراقبة الحساسات – هندسة الميكاترونكس | جامعة البصرة")
 
 MAX_POINTS = 60
 
@@ -27,10 +50,11 @@ if "running" not in st.session_state:
 def analyze():
     """Smart analysis: rule-based report from the latest readings."""
     lines = []
-    for name, (low, high, limit, unit) in SENSORS.items():
+    for name, (low, high, default, unit, smin, smax) in SENSORS.items():
         data = st.session_state.history[name]
         if len(data) < 5:
             continue
+        limit = limits[name]
         recent = data[-10:]
         avg = sum(recent) / len(recent)
         peak = max(recent)
@@ -40,9 +64,9 @@ def analyze():
         if peak > limit:
             status = "DANGER"
             advice = "exceeded the safe limit, inspect immediately"
-        elif avg > high * 0.97:
+        elif avg > limit * 0.9:
             status = "WARNING"
-            advice = "close to the upper range, monitor closely"
+            advice = "close to the limit, monitor closely"
         else:
             status = "OK"
             advice = "working normally"
@@ -61,10 +85,12 @@ def analyze():
 def read_sensors():
     alerts = []
     cols = st.columns(len(SENSORS))
-    for col, (name, (low, high, limit, unit)) in zip(cols, SENSORS.items()):
+    for col, (name, (low, high, default, unit, smin, smax)) in zip(cols, SENSORS.items()):
+        limit = limits[name]
         value = random.uniform(low, high)
+        # now and then, a sudden spike so the alert can be shown
         if random.random() < 0.05:
-            value = limit + random.uniform(0.01, 0.1) * limit
+            value = high + random.uniform(0.1, 0.3) * high
 
         data = st.session_state.history[name]
         data.append(value)
@@ -88,7 +114,7 @@ def read_sensors():
             st.line_chart(pd.DataFrame(st.session_state.history[name], columns=[name]))
 
 
-# Controls: pause the live readings so the analysis button can be used
+# ---------- Controls ----------
 c1, c2 = st.columns(2)
 if c1.button("Pause / Resume"):
     st.session_state.running = not st.session_state.running
