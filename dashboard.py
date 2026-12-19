@@ -36,6 +36,7 @@ for name, (low, high, default, unit, smin, smax) in SENSORS.items():
 # ---------- Title ----------
 st.title("Mechatronics Sensor Monitoring Dashboard")
 st.subheader("لوحة مراقبة الحساسات – هندسة الميكاترونكس | جامعة البصرة")
+st.subheader(" المهندس: منتظر الاسدي")
 
 MAX_POINTS = 60
 
